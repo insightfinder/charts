@@ -217,6 +217,20 @@ or "off". Set to true, a cluster without the API fails the render.
 {{- end -}}
 {{- end }}
 
+{{/*
+CEL that is true when each of .fields is the same on .a and .b (both set
+and equal, or both unset), for the k8s agent's admission policy.
+*/}}
+{{- define "insightfinder.ariK8sAgentSameFields" -}}
+{{- $a := .a -}}
+{{- $b := .b -}}
+{{- $parts := list -}}
+{{- range .fields -}}
+{{- $parts = append $parts (printf "(has(%s.%s) == has(%s.%s) && (!has(%s.%s) || %s.%s == %s.%s))" $a . $b . $a . $a . $b .) -}}
+{{- end -}}
+{{- join "\n            && " $parts -}}
+{{- end }}
+
 {{- define "insightfinder.ariK8sAgentRbacName" -}}
 {{- printf "%s-k8s" (include "insightfinder.fullname" .) }}
 {{- end }}

@@ -6,8 +6,17 @@ Denies the k8s agent's ServiceAccount any write in a protected namespace,
 any write to a protected Deployment, its pods or its autoscalers (before or
 after the request), any change to what an autoscaler scales, any write to a
 PVC that Helm, Flux or Argo CD applies or of a protected StatefulSet, and
-any PVC change other than a larger storage request. Only requests from that ServiceAccount are evaluated.
+any PVC change other than a larger storage request. A Deployment update may
+change only its replicas, its containers' resources and startupProbe timing
+(a startupProbe's check stays the one it had, or is its container's
+livenessProbe check when it is added), and its pod template's restartedAt
+annotation; a pod may be deleted or resized only
+when a ReplicaSet controls it. Only requests from that ServiceAccount are
+evaluated.
 */}}
+{{- $podSpecFields := list "activeDeadlineSeconds" "affinity" "automountServiceAccountToken" "dnsConfig" "dnsPolicy" "enableServiceLinks" "ephemeralContainers" "hostAliases" "hostIPC" "hostNetwork" "hostPID" "hostUsers" "hostname" "imagePullSecrets" "initContainers" "nodeName" "nodeSelector" "os" "overhead" "preemptionPolicy" "priority" "resources" "hostnameOverride" "priorityClassName" "readinessGates" "resourceClaims" "restartPolicy" "runtimeClassName" "schedulerName" "schedulingGates" "securityContext" "serviceAccount" "serviceAccountName" "setHostnameAsFQDN" "shareProcessNamespace" "subdomain" "terminationGracePeriodSeconds" "tolerations" "topologySpreadConstraints" "volumes" }}
+{{- $probeChecks := list "exec" "httpGet" "tcpSocket" "grpc" }}
+{{- $containerFields := list "args" "command" "env" "envFrom" "image" "imagePullPolicy" "lifecycle" "livenessProbe" "ports" "readinessProbe" "resizePolicy" "restartPolicy" "restartPolicyRules" "securityContext" "stdin" "stdinOnce" "terminationMessagePath" "terminationMessagePolicy" "tty" "volumeDevices" "volumeMounts" "workingDir" }}
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -56,6 +65,19 @@ spec:
             && has(oldObject.spec) && has(oldObject.spec.scaleTargetRef) && has(oldObject.spec.scaleTargetRef.name)
           ? oldObject.spec.scaleTargetRef.name
           : request.name)
+    # An update of a Deployment itself (not its scale subresource).
+    - name: deploymentUpdate
+      expression: >-
+        request.resource.resource == "deployments" && request.operation == "UPDATE"
+        && (!has(request.subResource) || request.subResource == "")
+    - name: templateAnnotations
+      expression: >-
+        has(object.spec.template.metadata) && has(object.spec.template.metadata.annotations)
+        ? object.spec.template.metadata.annotations : {}
+    - name: oldTemplateAnnotations
+      expression: >-
+        has(oldObject.spec.template.metadata) && has(oldObject.spec.template.metadata.annotations)
+        ? oldObject.spec.template.metadata.annotations : {}
     # The same for the autoscaler as it would be after the request.
     - name: newOwner
       expression: >-
@@ -82,6 +104,44 @@ spec:
             ? variables.newOwner.startsWith(w.split("/")[1].substring(0, size(w.split("/")[1]) - 1))
             : variables.newOwner == w.split("/")[1]))
       messageExpression: '"workload " + request.namespace + "/" + variables.newOwner + " is protected: the k8s agent never changes it"'
+      reason: Forbidden
+    # A Deployment update changes only replicas, container resources and
+    # startupProbe, and the pod template's restartedAt annotation.
+    - expression: >-
+        !variables.deploymentUpdate
+        || ({{ include "insightfinder.ariK8sAgentSameFields" (dict "a" "object.metadata" "b" "oldObject.metadata" "fields" (list "labels" "annotations" "ownerReferences" "finalizers")) }}
+            && {{ include "insightfinder.ariK8sAgentSameFields" (dict "a" "object.spec" "b" "oldObject.spec" "fields" (list "selector" "strategy" "minReadySeconds" "revisionHistoryLimit" "progressDeadlineSeconds" "paused")) }}
+            && (has(object.spec.template.metadata) && has(object.spec.template.metadata.labels) ? object.spec.template.metadata.labels : {})
+              == (has(oldObject.spec.template.metadata) && has(oldObject.spec.template.metadata.labels) ? oldObject.spec.template.metadata.labels : {})
+            && (!has(object.spec.template.metadata) || !has(oldObject.spec.template.metadata)
+              || {{ include "insightfinder.ariK8sAgentSameFields" (dict "a" "object.spec.template.metadata" "b" "oldObject.spec.template.metadata" "fields" (list "name" "generateName" "namespace" "finalizers" "ownerReferences")) }})
+            && variables.templateAnnotations.all(k, k == "kubectl.kubernetes.io/restartedAt"
+              || (k in variables.oldTemplateAnnotations && variables.oldTemplateAnnotations[k] == variables.templateAnnotations[k]))
+            && variables.oldTemplateAnnotations.all(k, k == "kubectl.kubernetes.io/restartedAt" || k in variables.templateAnnotations)
+            && {{ include "insightfinder.ariK8sAgentSameFields" (dict "a" "object.spec.template.spec" "b" "oldObject.spec.template.spec" "fields" $podSpecFields) }}
+            && size(object.spec.template.spec.containers) == size(oldObject.spec.template.spec.containers)
+            && object.spec.template.spec.containers.all(c, oldObject.spec.template.spec.containers.exists(o, o.name == c.name
+              && {{ include "insightfinder.ariK8sAgentSameFields" (dict "a" "c" "b" "o" "fields" $containerFields) }})))
+      message: "the k8s agent may change only a Deployment's replicas, its containers' resources and startupProbe, and its pod template's restartedAt annotation"
+      reason: Forbidden
+    # A startupProbe keeps its check; a new one uses the container's
+    # livenessProbe check. Only its timing may differ.
+    - expression: >-
+        !variables.deploymentUpdate
+        || object.spec.template.spec.containers.all(c, !has(c.startupProbe)
+          || oldObject.spec.template.spec.containers.exists(o, o.name == c.name
+            && (has(o.startupProbe)
+              ? ({{ include "insightfinder.ariK8sAgentSameFields" (dict "a" "c.startupProbe" "b" "o.startupProbe" "fields" $probeChecks) }})
+              : (has(o.livenessProbe)
+                && {{ include "insightfinder.ariK8sAgentSameFields" (dict "a" "c.startupProbe" "b" "o.livenessProbe" "fields" $probeChecks) }}))))
+      message: "the k8s agent may change only a startupProbe's timing; a new startupProbe must use the container's livenessProbe check"
+      reason: Forbidden
+    # A pod is deleted or resized only when a ReplicaSet controls it.
+    - expression: >-
+        request.resource.resource != "pods"
+        || (has(oldObject.metadata.ownerReferences)
+            && oldObject.metadata.ownerReferences.exists(r, r.kind == "ReplicaSet" && has(r.controller) && r.controller))
+      message: "the k8s agent deletes or resizes only a pod that a ReplicaSet controls"
       reason: Forbidden
     # The agent changes an autoscaler's bounds only, never what it scales.
     - expression: >-
