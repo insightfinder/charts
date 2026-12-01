@@ -164,6 +164,7 @@ ariOncallAgent:
   #   python3 -c "import base64, os; print(base64.b64encode(os.urandom(32)).decode())"
   # Leave blank only for a throwaway/local install — required for any real deployment.
   temporalPayloadEncryptionKey: ""
+  allowPlaintextTemporalPayloads: false
   agentApiKeys: "change-me"
   agentName: "ARI On-Call Agent"
   agentPublicUrl: "https://ari-oncall-agent.insightfinder.com"
@@ -284,6 +285,7 @@ ariJenkinsAgent:
   temporalTlsEnabled: false
   temporalApiKey: ""
   temporalPayloadEncryptionKey: ""
+  allowPlaintextTemporalPayloads: false
   agentApiKeys: "change-me"
   agentName: "ARI Jenkins Agent"
   agentPublicUrl: "https://ari-jenkins-agent.insightfinder.com"
@@ -503,6 +505,7 @@ ariK8sAgent:
   # Fallback only (lands in this release's Secret, so in Helm release
   # state): the key value itself. Ignored when the Secret reference above is set.
   temporalPayloadEncryptionKey: ""
+  allowPlaintextTemporalPayloads: false
   # Required (rendering fails without it, or with "change-me"), unless
   # existingSecret is set: a key that can approve cluster-wide changes. Generate
   # one, e.g. `openssl rand -hex 24`; comma-separate several.
