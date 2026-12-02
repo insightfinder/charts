@@ -70,14 +70,18 @@ spec:
             {{- end }}
         {{- if .Values.otel.enabled }}
         - name: otelcol
-          image: "otel/opentelemetry-collector-contrib:latest"
-          imagePullPolicy: IfNotPresent
+          image: "{{ .Values.otel.image.repository }}:{{ .Values.otel.image.tag }}"
+          imagePullPolicy: {{ .Values.otel.image.pullPolicy }}
           args:
             - "--config=/etc/otelcol/otelcol.yaml"
           ports:
             - name: otelcol-http
               containerPort: {{ last (splitList ":" .Values.otelcolConfig.receivers.otlp.protocols.http.endpoint) | int }}
               protocol: TCP
+          {{- with .Values.otel.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           volumeMounts:
             - name: otelcol-config
               mountPath: /etc/otelcol/otelcol.yaml
