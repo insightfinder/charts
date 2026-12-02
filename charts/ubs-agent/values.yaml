@@ -294,6 +294,11 @@ config:
     # Optional blob name prefix filter. The checkpoint is keyed on this: the
     # same prefix on restart resumes; a different prefix starts a fresh run.
     prefix: ""
+    # Optional: only process blobs last modified within this many hours before
+    # the run starts (e.g. 26 for the daily schedule, a little over the cron
+    # interval so a late run misses nothing; the checkpoint skips the overlap).
+    # Blank processes every blob. Needs a UBSAgent image with this option.
+    modifiedWithinHours: ""
 
   insightfinder:
     url: https://app.insightfinder.com
