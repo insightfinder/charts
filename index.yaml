@@ -1348,6 +1348,17 @@ entries:
   ubs-agent:
   - apiVersion: v2
     appVersion: 1.0.0
+    created: "2026-12-02T22:08:11.599240982Z"
+    description: A Helm chart running the UBS Azure Blob feed agent as a daily Kubernetes
+      CronJob
+    digest: 4cbd7fa9111483ac31af8afe7d86aa2a213803dc55290d4e97b904cbb12872d9
+    name: ubs-agent
+    type: application
+    urls:
+    - https://github.com/insightfinder/charts/releases/download/ubs-agent-0.7.0/ubs-agent-0.7.0.tgz
+    version: 0.7.0
+  - apiVersion: v2
+    appVersion: 1.0.0
     created: "2026-11-09T21:43:14.781132847Z"
     description: A Helm chart running the UBS Azure Blob feed agent as a daily Kubernetes
       CronJob
@@ -1495,4 +1506,4 @@ entries:
     urls:
     - https://github.com/insightfinder/charts/releases/download/valkey-cluster-3.0.25/valkey-cluster-3.0.25.tgz
     version: 3.0.25
-generated: "2026-12-01T17:04:10.635058386Z"
+generated: "2026-12-02T22:08:11.599501326Z"
