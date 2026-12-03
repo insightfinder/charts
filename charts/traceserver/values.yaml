@@ -117,6 +117,19 @@ grpcRoute:
 # Disable if traces are ingested another way and the built-in collector isn't needed.
 otel:
   enabled: true
+  image:
+    repository: otel/opentelemetry-collector-contrib
+    pullPolicy: IfNotPresent
+    tag: "0.166.0"
+  # Resources for the otelcol sidecar; the top-level `resources` covers only the
+  # traceserver container.
+  resources:
+    limits:
+      cpu: 500m
+      memory: 512Mi
+    requests:
+      cpu: 100m
+      memory: 128Mi
 
 # Otelcol configuration
 otelcolConfig:
