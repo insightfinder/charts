@@ -101,6 +101,20 @@ ariOncallAgent:
       limits:
         cpu: 2000m
         memory: 6Gi
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+          - ALL
+        add:
+          - CHOWN
+          - DAC_OVERRIDE
+          - FOWNER
+          - KILL
+          - SETGID
+          - SETUID
+      seccompProfile:
+        type: RuntimeDefault
   persistence:
     taskStore:
       enabled: true
