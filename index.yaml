@@ -845,6 +845,17 @@ entries:
   oncallari:
   - apiVersion: v2
     appVersion: 1.0.0
+    created: "2026-12-09T10:51:59.067725556Z"
+    description: ARI agents (A2A API + Temporal worker) -- on-call, Jenkins, Action
+      and Kubernetes kinds
+    digest: b412b902bc86b037e7a10f50798e1a8c989688a35b2ee793ec6729944cf16aa4
+    name: oncallari
+    type: application
+    urls:
+    - https://github.com/insightfinder/charts/releases/download/oncallari-0.3.24/oncallari-0.3.24.tgz
+    version: 0.3.24
+  - apiVersion: v2
+    appVersion: 1.0.0
     created: "2026-12-01T17:04:10.634820228Z"
     description: ARI agents (A2A API + Temporal worker) -- on-call, Jenkins, Action
       and Kubernetes kinds
@@ -1506,4 +1517,4 @@ entries:
     urls:
     - https://github.com/insightfinder/charts/releases/download/valkey-cluster-3.0.25/valkey-cluster-3.0.25.tgz
     version: 3.0.25
-generated: "2026-12-02T22:08:11.599501326Z"
+generated: "2026-12-09T10:51:59.068033788Z"
