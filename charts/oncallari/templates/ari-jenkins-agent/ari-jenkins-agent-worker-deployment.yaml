@@ -36,6 +36,10 @@ spec:
         - name: {{ printf "%s-ari-jenkins-agent-worker" .Chart.Name }}
           image: "{{ .Values.ariJenkinsAgent.worker.image.repository }}:{{ .Values.ariJenkinsAgent.worker.image.tag }}"
           imagePullPolicy: {{ .Values.ariJenkinsAgent.worker.image.pullPolicy }}
+          {{- with .Values.ariJenkinsAgent.worker.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           env:
             - name: AGENT_KIND
               value: "jenkins"

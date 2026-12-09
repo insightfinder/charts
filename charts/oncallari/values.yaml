@@ -101,6 +101,20 @@ ariOncallAgent:
       limits:
         cpu: 2000m
         memory: 6Gi
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+          - ALL
+        add:
+          - CHOWN
+          - DAC_OVERRIDE
+          - FOWNER
+          - KILL
+          - SETGID
+          - SETUID
+      seccompProfile:
+        type: RuntimeDefault
   persistence:
     taskStore:
       enabled: true
@@ -269,6 +283,16 @@ ariJenkinsAgent:
       limits:
         cpu: 1000m
         memory: 1Gi
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 10001
+      runAsGroup: 10001
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+          - ALL
+      seccompProfile:
+        type: RuntimeDefault
   persistence:
     taskStore:
       enabled: true
