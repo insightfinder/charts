@@ -1,0 +1,23 @@
+{{- if and .Values.ariK8sAgent.enabled .Values.ariK8sAgent.networkPolicy.enabled }}
+# Lets only the listed callers reach the API pod. Takes effect only where the
+# cluster's network plugin enforces NetworkPolicy.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "insightfinder.ariK8sAgentNetworkPolicyName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "insightfinder.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "insightfinder.selectorLabels" . | nindent 6 }}
+      app: if-ari-k8s-agent-api
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        {{- toYaml .Values.ariK8sAgent.networkPolicy.from | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: 8000
+{{- end }}

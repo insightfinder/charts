@@ -399,9 +399,8 @@ ariActionAgent:
   # one deployment can serve several InsightFinder instances and a
   # compromised agent is not a standing key to any of them.
 
-# ARI Kubernetes Agent -- the `k8s` agent kind (II-25173): checks Pod health
-# and, after human approval, changes Deployments only (replicas, KEDA/HPA
-# bounds, CPU/memory, restarts, one pod at a time). Same
+# ARI Kubernetes Agent -- the `k8s` agent kind: reads the cluster and, after a
+# person approves, applies changes through the Kubernetes API. Same
 # images repository as the oncall/jenkins kinds for the API; its own worker
 # image. Only the worker talks to the Kubernetes API (see rbac below).
 ariK8sAgent:
@@ -426,6 +425,9 @@ ariK8sAgent:
         memory: 256Mi
     service:
       type: ClusterIP
+    # Leave off where the callers run in the same cluster: they reach the
+    # in-cluster Service (http://<fullname>-k8s-api.<namespace>.svc) and the
+    # API has no public address.
     ingress:
       enabled: false
       className: "traefik"
@@ -437,9 +439,50 @@ ariK8sAgent:
         secretName: ""
       # See ariOncallAgent.api.ingress.sharedPath's own comment. Unlike the other
       # kinds, the shared Ingress routes this path only when `enabled` above is
-      # also true: this agent holds cluster-wide patch rights, so turning on the
+      # also true: this agent holds cluster-wide rights, so turning on the
       # shared domain for another kind must not expose it too.
       sharedPath: "/ari-k8s"
+    # Entry controls of the API. Each one is off while unset; turn them on one
+    # at a time. Any of them on needs API keys (agentApiKeys or
+    # agentApiKeysSecret) unless authMode is jwt.
+    security:
+      # api_key (x-api-key only), jwt (signed request tokens only) or
+      # api_key_or_jwt. Both jwt modes need jwt.publicKeys and jwt.audience.
+      authMode: api_key
+      # API keys written as "<id>:<key>", so the audit log names the caller.
+      apiKeyIds: false
+      # Proxies whose X-Forwarded-For is trusted for the caller's address
+      # (e.g. the ingress controller's pod CIDR). Behind a load balancer that
+      # does not keep the client address, every caller shows up as a node.
+      trustedProxyCidrs: []
+      # Blocks a caller's address after maxFailures bad keys or tokens within
+      # failureWindowSeconds, for lockoutSeconds. 0 = off. Needs
+      # trustedProxyCidrs when the ingress is on.
+      lockout:
+        maxFailures: 0
+        failureWindowSeconds: 60
+        lockoutSeconds: 300
+      # Request tokens. publicKeys: PEM public key(s) or a JWKS (public, so
+      # values are fine). audience: the URL callers address the agent by.
+      # Empty values use the agent's defaults (algorithms EdDSA, lifetime
+      # 300s, clock skew 30s).
+      jwt:
+        publicKeys: ""
+        issuers: []
+        audience: ""
+        algorithms: []
+        maxLifetimeSeconds: ""
+        clockSkewSeconds: ""
+      # Set, every approval must carry a token signed with this key (a
+      # different key from jwt.publicKeys); callers that approve without one
+      # are refused. One of publicKeys or allowUnsigned: true is required
+      # (rendering fails otherwise); allowUnsigned accepts a bare
+      # confirmation from any caller with a credential.
+      approvals:
+        publicKeys: ""
+        maxLifetimeSeconds: ""
+        allowUnsigned: false
+      auditLog: false
   worker:
     image:
       repository: docker.io/insightfinderinc/ari-k8s-agent-worker
@@ -453,6 +496,9 @@ ariK8sAgent:
       limits:
         cpu: 500m
         memory: 512Mi
+    # How long the worker caches the cluster's API discovery. Empty uses the
+    # agent's default (300).
+    discoveryTtlSeconds: ""
   persistence:
     # The API pod's A2A task store. A proposal paused for approval is
     # resolved against it when the approval arrives, so it has to survive
@@ -470,41 +516,46 @@ ariK8sAgent:
   serviceAccount:
     create: true
     name: ""
-  # ClusterRole + ClusterRoleBinding, and a kube-system Role + RoleBinding
-  # limited to the cluster-autoscaler-status ConfigMap (get). Rules match
-  # ari-action-agent's docs/examples/k8s-rbac.yaml. Set create=false only if
-  # you manage equivalent RBAC for the ServiceAccount yourself.
+  # ClusterRole + ClusterRoleBinding for the worker's ServiceAccount, with
+  # these rules (default: everything). Narrow them to limit what the agent can
+  # do in this cluster. Set create=false only if you manage RBAC for the
+  # ServiceAccount yourself.
   rbac:
     create: true
-  # What the agent never changes. The worker always refuses these itself;
-  # a ValidatingAdmissionPolicy also has the API server deny them to its
-  # ServiceAccount, so a bug in the agent is not the last line.
-  # admissionPolicy: auto renders the policy when the cluster serves the API
-  # (Kubernetes >= 1.30) and leaves it out otherwise, with a warning in the
-  # release notes; true requires it (the render fails without the API);
-  # false never renders it.
-  protection:
-    admissionPolicy: auto
-    namespaces:
-      - kube-system
-      - kube-public
-      - kube-node-lease
-      - flux-system
-      - cert-manager
-      - vault
-      - keda
-      - traefik
-      - ingress-nginx
-      - istio-system
-    # Deployments, as <namespace>/<name>, or <name> for one in the release
-    # namespace; a trailing * matches every name with that prefix. Covers
-    # their pods and autoscalers too. The agent's own API and worker are
-    # always added.
-    workloads:
-      - insightfinder-mcp-service
-      - insightfinder-mcp-service-worker
-      - temporal-*
-      - ari-coordinator
+    # Rendering fails while any rule contains "*" (cluster-admin), unless
+    # this is true.
+    allowClusterAdmin: false
+    rules:
+      - apiGroups: ["*"]
+        resources: ["*"]
+        verbs: ["*"]
+      - nonResourceURLs: ["*"]
+        verbs: ["*"]
+  # Required: a Secret with a random key of at least 32 characters (e.g.
+  # `openssl rand -hex 32`), read only by the worker. It seals the operations
+  # inside a proposal; changing it invalidates proposals waiting for approval.
+  sealingKeySecret:
+    name: ""
+    key: "K8S_AGENT_SEALING_KEY"
+  # Writes (applying an approved change). enabled: false refuses every
+  # confirmation. switchConfigMap names a ConfigMap you create, with key
+  # holding true or false; it is read on every confirmation, so changing it
+  # takes effect without a restart. A missing ConfigMap or an unreadable
+  # value means writes are off. Reads and proposals keep working.
+  writes:
+    enabled: true
+    switchConfigMap:
+      name: ""
+      key: "writes-enabled"
+  # Lets only `from` (NetworkPolicyPeers, e.g. the mcp-service pods) reach
+  # the API pod. Takes effect only where the network plugin enforces
+  # NetworkPolicy.
+  networkPolicy:
+    enabled: false
+    from: []
+  # More names of the agent's own objects (full names) to add to the list the
+  # worker uses to flag operations that touch the agent itself.
+  extraSelfNames: []
   existingSecret: ""
   # Same standalone Temporal as the other kinds (see
   # ariOncallAgent.temporalHost's comment); its own namespace and queue.
@@ -530,9 +581,21 @@ ariK8sAgent:
   # state): the key value itself. Ignored when the Secret reference above is set.
   temporalPayloadEncryptionKey: ""
   allowPlaintextTemporalPayloads: false
-  # Required (rendering fails without it, or with "change-me"), unless
-  # existingSecret is set: a key that can approve cluster-wide changes. Generate
-  # one, e.g. `openssl rand -hex 24`; comma-separate several.
+  # The API keys callers send as x-api-key (comma-separated to allow several,
+  # e.g. old and new during a rotation). Preferred: a pre-existing Secret, so no
+  # key is written in values or in Helm release state (takes precedence over
+  # agentApiKeys below). Generate a key with `openssl rand -hex 32`.
+  # mountAsFile: true mounts the Secret as a file the API re-reads on change,
+  # so a rotation needs no restart; false passes it as env and the API pod
+  # restarts on a change.
+  agentApiKeysSecret:
+    name: ""
+    key: "AGENT_API_KEYS"
+    mountAsFile: false
+  # Fallback only (lands in this release's Secret, so in Helm release state):
+  # the keys themselves. Required (rendering fails without it, or with
+  # "change-me") unless agentApiKeysSecret.name or existingSecret is set, or
+  # api.security.authMode is jwt.
   agentApiKeys: ""
   agentName: "ARI Kubernetes Agent"
   agentPublicUrl: "https://ari-k8s-agent.insightfinder.com"
@@ -543,8 +606,8 @@ ariK8sAgent:
   # Caps concurrent Temporal activities this worker runs at once. Unlike
   # the oncall kind (one heavy build at a time), these activities are light
   # API calls -- but an approved change holds its slot while it waits for
-  # the rollout (up to the Deployment's progressDeadlineSeconds + 60s), so
-  # 1 would make every other request queue behind a slow rollout.
+  # the change to settle (e.g. a rollout), so 1 would make every other
+  # request queue behind a slow one.
   maxConcurrentActivities: 4
   logLevel: "info"
   # OTLP/gRPC address of the InsightFinder trace server, as for

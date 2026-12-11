@@ -6,10 +6,9 @@ metadata:
   labels:
     {{- include "insightfinder.labels" . | nindent 4 }}
   annotations:
-    # Config reaches these pods only through the release Secret
-    # (envFrom.secretRef), so without this a changed key updates the
-    # Secret and leaves the pods running the old value.
-    reloader.stakater.com/auto: "true"
+    # Restarts the pods when one of these Secrets changes; env from a Secret
+    # is read only at start.
+    secret.reloader.stakater.com/reload: {{ include "insightfinder.ariK8sAgentReloadSecrets" (dict "root" . "component" "worker") | quote }}
 spec:
   replicas: {{ .Values.ariK8sAgent.worker.replicaCount }}
   selector:
@@ -54,10 +53,20 @@ spec:
           env:
             - name: AGENT_KIND
               value: "k8s"
-            - name: K8S_AGENT_PROTECTED_NAMESPACES
-              value: {{ join "," .Values.ariK8sAgent.protection.namespaces | quote }}
-            - name: K8S_AGENT_PROTECTED_WORKLOADS
-              value: {{ include "insightfinder.ariK8sAgentProtectedWorkloads" . | quote }}
+            # The agent's own objects, so operations that touch the agent
+            # itself are flagged.
+            - name: K8S_AGENT_SELF_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+            - name: K8S_AGENT_SELF_NAMES
+              value: {{ include "insightfinder.ariK8sAgentSelfNames" . | quote }}
+            {{- with .Values.ariK8sAgent.worker.discoveryTtlSeconds }}
+            - name: K8S_DISCOVERY_TTL_SECONDS
+              value: {{ . | toString | quote }}
+            {{- end }}
+            # Only the API checks API keys; blanks the release Secret's copy.
+            - name: AGENT_API_KEYS
+              value: ""
+            {{- include "insightfinder.ariK8sAgentSealingKeyEnv" . | trim | nindent 12 }}
             {{- with include "insightfinder.ariK8sAgentEncryptionKeyEnv" . }}
             {{- . | trim | nindent 12 }}
             {{- end }}
