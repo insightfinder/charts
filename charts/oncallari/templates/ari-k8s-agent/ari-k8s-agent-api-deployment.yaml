@@ -7,11 +7,10 @@ metadata:
   labels:
     {{- include "insightfinder.labels" . | nindent 4 }}
   annotations:
-    # Config reaches these pods only through the release Secret
-    # (envFrom.secretRef), so without this a changed key updates the
-    # Secret and leaves the pods running the old value. Same as the
-    # traceserver and nbc-agent charts.
-    reloader.stakater.com/auto: "true"
+    # Restarts the pod when one of these Secrets changes; env from a Secret
+    # is read only at start. Mounted files (API keys file, writes switch) are
+    # re-read by the agent and left out.
+    secret.reloader.stakater.com/reload: {{ include "insightfinder.ariK8sAgentReloadSecrets" (dict "root" . "component" "api") | quote }}
 spec:
   replicas: {{ .Values.ariK8sAgent.api.replicaCount }}
   # The task store volume is ReadWriteOnce: the old pod must let go of it
@@ -41,11 +40,21 @@ spec:
         - name: {{ printf "%s-ari-k8s-agent-api" .Chart.Name }}
           image: "{{ .Values.ariK8sAgent.api.image.repository }}:{{ .Values.ariK8sAgent.api.image.tag }}"
           imagePullPolicy: {{ .Values.ariK8sAgent.api.image.pullPolicy }}
-          command: ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+          # --no-proxy-headers: uvicorn ignores X-Forwarded-For, so the
+          # caller's address comes only from api.security.trustedProxyCidrs.
+          command: ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers"]
           env:
             - name: AGENT_KIND
               value: "k8s"
             {{- with include "insightfinder.ariK8sAgentEncryptionKeyEnv" . }}
+            {{- . | trim | nindent 12 }}
+            {{- end }}
+            {{- if not .Values.ariK8sAgent.agentApiKeysSecret.mountAsFile }}
+            {{- with include "insightfinder.ariK8sAgentApiKeysEnv" . }}
+            {{- . | trim | nindent 12 }}
+            {{- end }}
+            {{- end }}
+            {{- with include "insightfinder.ariK8sAgentApiSecurityEnv" . }}
             {{- . | trim | nindent 12 }}
             {{- end }}
           ports:
@@ -63,19 +72,54 @@ spec:
             initialDelaySeconds: 15
           resources:
             {{- toYaml .Values.ariK8sAgent.api.resources | nindent 12 }}
-          {{- if .Values.ariK8sAgent.persistence.taskStore.enabled }}
+          {{- $a := .Values.ariK8sAgent }}
+          {{- if or $a.persistence.taskStore.enabled $a.agentApiKeysSecret.mountAsFile $a.writes.switchConfigMap.name }}
           volumeMounts:
+            {{- if $a.persistence.taskStore.enabled }}
             - name: task-store
-              mountPath: {{ .Values.ariK8sAgent.taskStoreRoot }}
+              mountPath: {{ $a.taskStoreRoot }}
+            {{- end }}
+            {{- if $a.agentApiKeysSecret.mountAsFile }}
+            # A directory, not subPath, so a changed Secret reaches the file.
+            - name: api-keys
+              mountPath: {{ include "insightfinder.ariK8sAgentApiKeysDir" . }}
+              readOnly: true
+            {{- end }}
+            {{- if $a.writes.switchConfigMap.name }}
+            - name: writes-switch
+              mountPath: {{ include "insightfinder.ariK8sAgentWritesSwitchDir" . }}
+              readOnly: true
+            {{- end }}
           {{- end }}
-      {{- if .Values.ariK8sAgent.persistence.taskStore.enabled }}
+      {{- if or $a.persistence.taskStore.enabled $a.agentApiKeysSecret.mountAsFile $a.writes.switchConfigMap.name }}
       volumes:
+        {{- if $a.persistence.taskStore.enabled }}
         # A proposal waiting for approval lives only in this store; without
         # it an API restart in that window turns the approval into "Could not
         # find a pending action" and nothing is applied.
         - name: task-store
           persistentVolumeClaim:
             claimName: {{ include "insightfinder.ariK8sAgentTaskStoreClaimName" . }}
+        {{- end }}
+        {{- if $a.agentApiKeysSecret.mountAsFile }}
+        - name: api-keys
+          secret:
+            secretName: {{ $a.agentApiKeysSecret.name }}
+            items:
+              - key: {{ $a.agentApiKeysSecret.key | default "AGENT_API_KEYS" }}
+                path: {{ $a.agentApiKeysSecret.key | default "AGENT_API_KEYS" }}
+        {{- end }}
+        {{- if $a.writes.switchConfigMap.name }}
+        # optional: a missing ConfigMap leaves the file absent, which the
+        # agent reads as writes off.
+        - name: writes-switch
+          configMap:
+            name: {{ $a.writes.switchConfigMap.name }}
+            optional: true
+            items:
+              - key: {{ $a.writes.switchConfigMap.key | default "writes-enabled" }}
+                path: {{ $a.writes.switchConfigMap.key | default "writes-enabled" }}
+        {{- end }}
       {{- end }}
       {{- with .Values.ariK8sAgent.nodeSelector }}
       nodeSelector:
