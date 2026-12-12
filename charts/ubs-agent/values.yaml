@@ -35,9 +35,11 @@ startingDeadlineSeconds: 300
 # its progress, so each retry resumes where the last pod stopped rather than
 # re-sending. With podFailurePolicy enabled, interruptions (node drains,
 # evictions, the agent's graceful stop) don't count against this - only real
-# errors do.
+# errors do - and a run whose only problem is files with bad content (exit 2)
+# fails without retrying.
 backoffLimit: 6
-# Interruptions don't count against backoffLimit (see above) and the Job waits
+# Interruptions don't count against backoffLimit (see above), bad-content
+# failures (exit 2, agent 202612122054+) fail the Job at once, and the Job waits
 # for an interrupted pod to fully stop before starting its replacement, so two
 # pods never use the checkpoint at once. Stable since Kubernetes 1.31; on older
 # clusters it needs the JobPodFailurePolicy feature gate - set false if
