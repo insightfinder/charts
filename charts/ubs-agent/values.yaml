@@ -301,6 +301,14 @@ config:
     # interval so a late run misses nothing; the checkpoint skips the overlap).
     # Blank processes every blob. Needs a UBSAgent image with this option.
     modifiedWithinHours: ""
+    # Optional: only process blobs whose file name (after the last "/")
+    # contains this date, as YYYYMMDD (e.g. 20261204). It matches 20261204 or
+    # 2026-12-04 in the name, not as part of a longer number, so
+    # ACCOUNT_20261204_004.csv.org and ACCOUNT_RISK_COUNTRY_20261204_005.csv.org
+    # are processed and ACCOUNT_20261205_004.csv.org is not. It only picks
+    # files; timestamps still follow useFileDate/historicalDate. Blank
+    # processes every blob. Needs UBSAgent image 202612131909 or newer.
+    fileNameDate: ""
 
   insightfinder:
     url: https://app.insightfinder.com
