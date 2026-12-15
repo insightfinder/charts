@@ -163,12 +163,11 @@ from its own Secret.
 {{- define "insightfinder.ariK8sAgentValidate" -}}
 {{- $a := .Values.ariK8sAgent -}}
 {{- $s := $a.api.security -}}
-{{- $mode := toString ($s.authMode | default "api_key") -}}
-{{- if not (has $mode (list "api_key" "jwt" "api_key_or_jwt")) -}}
-{{- fail (printf "ariK8sAgent.api.security.authMode must be api_key, jwt or api_key_or_jwt, not %q" $mode) -}}
+{{- if or (and $s.authMode (ne (toString $s.authMode) "api_key")) (and $s.jwt $s.jwt.publicKeys) (and $s.approvals $s.approvals.publicKeys) -}}
+{{- fail "ariK8sAgent.api.security.authMode, jwt and approvals.publicKeys are no longer supported: the agent accepts API keys only and a confirmation needs no signature" -}}
 {{- end -}}
 {{- if not $a.existingSecret -}}
-{{- if and (ne $mode "jwt") (not $a.agentApiKeysSecret.name) (or (not $a.agentApiKeys) (eq (toString $a.agentApiKeys) "change-me")) -}}
+{{- if and (not $a.agentApiKeysSecret.name) (or (not $a.agentApiKeys) (eq (toString $a.agentApiKeys) "change-me")) -}}
 {{- fail "ariK8sAgent needs API keys: set agentApiKeysSecret.name (preferred) or agentApiKeys to a generated key (or use ariK8sAgent.existingSecret): any holder of one can propose cluster changes" -}}
 {{- end -}}
 {{- if and (not $a.temporalPayloadEncryptionKeySecret.name) (not $a.temporalPayloadEncryptionKey) -}}
@@ -186,20 +185,6 @@ from its own Secret.
 {{- end -}}
 {{- if and (not $a.serviceAccount.create) (not $a.serviceAccount.name) -}}
 {{- fail "ariK8sAgent.serviceAccount.name is required when serviceAccount.create is false" -}}
-{{- end -}}
-{{- if ne $mode "api_key" -}}
-{{- if not $s.jwt.publicKeys -}}
-{{- fail (printf "ariK8sAgent.api.security.authMode %s needs api.security.jwt.publicKeys" $mode) -}}
-{{- end -}}
-{{- if or (not $s.jwt.audience) (eq (toString $s.jwt.audience) "http://localhost:8000") -}}
-{{- fail (printf "ariK8sAgent.api.security.authMode %s needs api.security.jwt.audience set to the URL callers address (not http://localhost:8000)" $mode) -}}
-{{- end -}}
-{{- end -}}
-{{- if and (not $s.approvals.publicKeys) (not $s.approvals.allowUnsigned) -}}
-{{- fail "ariK8sAgent needs signed approvals: set api.security.approvals.publicKeys (a change is applied only with an approval signed by the approving service), or set api.security.approvals.allowUnsigned: true to accept a bare confirmation from any caller with a credential" -}}
-{{- end -}}
-{{- if and $s.approvals.publicKeys (eq (toString $s.approvals.publicKeys) (toString $s.jwt.publicKeys)) -}}
-{{- fail "ariK8sAgent.api.security.approvals.publicKeys must differ from jwt.publicKeys: approvals are signed with their own key" -}}
 {{- end -}}
 {{- if and (gt (int $s.lockout.maxFailures) 0) $a.api.ingress.enabled (not $s.trustedProxyCidrs) -}}
 {{- fail "ariK8sAgent.api.security.lockout.maxFailures needs api.security.trustedProxyCidrs when api.ingress is enabled: otherwise every caller shares the proxy's address and one bad client locks out all" -}}
@@ -317,10 +302,6 @@ off.
 {{- define "insightfinder.ariK8sAgentApiSecurityEnv" -}}
 {{- $a := .Values.ariK8sAgent -}}
 {{- $s := $a.api.security -}}
-{{- if and $s.authMode (ne (toString $s.authMode) "api_key") }}
-- name: AGENT_AUTH_MODE
-  value: {{ $s.authMode | quote }}
-{{- end }}
 {{- if $a.agentApiKeysSecret.mountAsFile }}
 - name: AGENT_API_KEYS_FILE
   value: {{ printf "%s/%s" (include "insightfinder.ariK8sAgentApiKeysDir" .) ($a.agentApiKeysSecret.key | default "AGENT_API_KEYS") | quote }}
@@ -342,42 +323,6 @@ off.
 {{- end }}
 {{- with $s.lockout.lockoutSeconds }}
 - name: AGENT_AUTH_LOCKOUT_SECONDS
-  value: {{ . | toString | quote }}
-{{- end }}
-{{- end }}
-{{- with $s.jwt.publicKeys }}
-- name: AGENT_JWT_PUBLIC_KEYS
-  value: {{ . | quote }}
-{{- end }}
-{{- with $s.jwt.issuers }}
-- name: AGENT_JWT_ISSUERS
-  value: {{ join "," . | quote }}
-{{- end }}
-{{- with $s.jwt.audience }}
-- name: AGENT_JWT_AUDIENCE
-  value: {{ . | quote }}
-{{- end }}
-{{- with $s.jwt.algorithms }}
-- name: AGENT_JWT_ALGORITHMS
-  value: {{ join "," . | quote }}
-{{- end }}
-{{- with $s.jwt.maxLifetimeSeconds }}
-- name: AGENT_JWT_MAX_LIFETIME_SECONDS
-  value: {{ . | toString | quote }}
-{{- end }}
-{{- with $s.jwt.clockSkewSeconds }}
-- name: AGENT_TOKEN_CLOCK_SKEW_SECONDS
-  value: {{ . | toString | quote }}
-{{- end }}
-{{- if $s.approvals.allowUnsigned }}
-- name: AGENT_ALLOW_UNSIGNED_APPROVALS
-  value: "true"
-{{- end }}
-{{- with $s.approvals.publicKeys }}
-- name: AGENT_APPROVAL_PUBLIC_KEYS
-  value: {{ . | quote }}
-{{- with $s.approvals.maxLifetimeSeconds }}
-- name: AGENT_APPROVAL_MAX_LIFETIME_SECONDS
   value: {{ . | toString | quote }}
 {{- end }}
 {{- end }}

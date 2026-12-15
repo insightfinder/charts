@@ -442,46 +442,23 @@ ariK8sAgent:
       # also true: this agent holds cluster-wide rights, so turning on the
       # shared domain for another kind must not expose it too.
       sharedPath: "/ari-k8s"
-    # Entry controls of the API. Each one is off while unset; turn them on one
-    # at a time. Any of them on needs API keys (agentApiKeys or
-    # agentApiKeysSecret) unless authMode is jwt.
+    # Entry controls of the API. Callers authenticate with an API key
+    # (agentApiKeys or agentApiKeysSecret); each control below is off while
+    # unset.
     security:
-      # api_key (x-api-key only), jwt (signed request tokens only) or
-      # api_key_or_jwt. Both jwt modes need jwt.publicKeys and jwt.audience.
-      authMode: api_key
       # API keys written as "<id>:<key>", so the audit log names the caller.
       apiKeyIds: false
       # Proxies whose X-Forwarded-For is trusted for the caller's address
       # (e.g. the ingress controller's pod CIDR). Behind a load balancer that
       # does not keep the client address, every caller shows up as a node.
       trustedProxyCidrs: []
-      # Blocks a caller's address after maxFailures bad keys or tokens within
+      # Blocks a caller's address after maxFailures bad keys within
       # failureWindowSeconds, for lockoutSeconds. 0 = off. Needs
       # trustedProxyCidrs when the ingress is on.
       lockout:
         maxFailures: 0
         failureWindowSeconds: 60
         lockoutSeconds: 300
-      # Request tokens. publicKeys: PEM public key(s) or a JWKS (public, so
-      # values are fine). audience: the URL callers address the agent by.
-      # Empty values use the agent's defaults (algorithms EdDSA, lifetime
-      # 300s, clock skew 30s).
-      jwt:
-        publicKeys: ""
-        issuers: []
-        audience: ""
-        algorithms: []
-        maxLifetimeSeconds: ""
-        clockSkewSeconds: ""
-      # Set, every approval must carry a token signed with this key (a
-      # different key from jwt.publicKeys); callers that approve without one
-      # are refused. One of publicKeys or allowUnsigned: true is required
-      # (rendering fails otherwise); allowUnsigned accepts a bare
-      # confirmation from any caller with a credential.
-      approvals:
-        publicKeys: ""
-        maxLifetimeSeconds: ""
-        allowUnsigned: false
       auditLog: false
   worker:
     image:
@@ -594,8 +571,7 @@ ariK8sAgent:
     mountAsFile: false
   # Fallback only (lands in this release's Secret, so in Helm release state):
   # the keys themselves. Required (rendering fails without it, or with
-  # "change-me") unless agentApiKeysSecret.name or existingSecret is set, or
-  # api.security.authMode is jwt.
+  # "change-me") unless agentApiKeysSecret.name or existingSecret is set.
   agentApiKeys: ""
   agentName: "ARI Kubernetes Agent"
   agentPublicUrl: "https://ari-k8s-agent.insightfinder.com"
