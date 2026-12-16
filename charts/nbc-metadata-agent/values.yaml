@@ -42,6 +42,10 @@ config: |
     api-docs:
       path: /openapi.json
 
+secretConfig:
+  name: ""
+  key: application.yaml
+
 httpRoute:
   enabled: true
   annotations: {}
