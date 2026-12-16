@@ -28,10 +28,20 @@ spec:
             - name: http
               containerPort: 8080
               protocol: TCP
+          {{- if .Values.secretConfig.name }}
+          env:
+            - name: SPRING_CONFIG_ADDITIONAL_LOCATION
+              value: file:/app/secret-config/application.yaml
+          {{- end }}
           volumeMounts:
             - name: config
               mountPath: /app/config/application.yaml
               subPath: application.yaml
+            {{- if .Values.secretConfig.name }}
+            - name: secret-config
+              mountPath: /app/secret-config
+              readOnly: true
+            {{- end }}
           livenessProbe:
             httpGet:
               path: /health
@@ -68,3 +78,11 @@ spec:
         - name: config
           configMap:
             name: {{ include "nbc-metadata-agent.fullname" . }}
+        {{- if .Values.secretConfig.name }}
+        - name: secret-config
+          secret:
+            secretName: {{ .Values.secretConfig.name }}
+            items:
+              - key: {{ .Values.secretConfig.key }}
+                path: application.yaml
+        {{- end }}
