@@ -358,6 +358,33 @@ which case the key (if any) comes from the release Secret via envFrom.
 {{- end }}
 
 {{/*
+ARI CVE Agent
+*/}}
+{{- define "insightfinder.ariCveAgentApiServiceName" -}}
+{{- printf "%s-cve-api" (include "insightfinder.fullname" .) }}
+{{- end }}
+
+{{- define "insightfinder.ariCveAgentWorkerName" -}}
+{{- printf "%s-cve-worker" (include "insightfinder.fullname" .) }}
+{{- end }}
+
+{{- define "insightfinder.ariCveAgentSecretName" -}}
+{{- .Values.ariCveAgent.existingSecret | default (printf "%s-cve-secret" (include "insightfinder.fullname" .)) }}
+{{- end }}
+
+{{- define "insightfinder.ariCveAgentRepoCacheClaimName" -}}
+{{- .Values.ariCveAgent.persistence.repoCache.existingClaim | default (printf "%s-cve-repo-cache" (include "insightfinder.fullname" .)) }}
+{{- end }}
+
+{{- define "insightfinder.ariCveAgentBuildCacheClaimName" -}}
+{{- .Values.ariCveAgent.persistence.buildCache.existingClaim | default (printf "%s-cve-build-cache" (include "insightfinder.fullname" .)) }}
+{{- end }}
+
+{{- define "insightfinder.ariCveAgentTaskStoreClaimName" -}}
+{{- .Values.ariCveAgent.persistence.taskStore.existingClaim | default (printf "%s-cve-task-store" (include "insightfinder.fullname" .)) }}
+{{- end }}
+
+{{/*
 Shared multi-agent Ingress (routes one domain's path prefixes to each
 agent kind's own, already-existing API Service -- see values.yaml's
 sharedIngress block and templates/shared-agents-ingress.yaml)
