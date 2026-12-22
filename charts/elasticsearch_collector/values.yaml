@@ -52,6 +52,23 @@ tolerations: []
 
 affinity: {}
 
+# Before sending, the agent calls the InsightFinder health API (/api/v3/health). While InsightFinder is not
+# healthy nothing is sent.
+healthCheck:
+  enabled: true
+
+# The agent saves the end of the last time window sent to InsightFinder, per project and system, in a ConfigMap.
+# After an outage or a failed send it queries the source again from there and sends the missed data.
+# The agent creates the ConfigMap itself, so it is kept when the release is uninstalled.
+checkpoint:
+  enabled: true
+  # default: <fullname>-checkpoint
+  configMapName: ""
+  # max seconds of missed data to send after an outage; older data is skipped
+  maxBackfillSeconds: 86400
+  # max time windows sent in one run while catching up
+  maxWindowsPerRun: 12
+
 configs:
   - elasticsearch:
       # required
@@ -178,3 +195,15 @@ configs:
     #   }
     query_json: |-
       {}
+
+
+  ## Another config: each entry becomes conf.d/config-<index>.ini (+ query_json-<index>.json)
+  ## and runs as its own scheduled job on its own run_interval.
+  # - elasticsearch:
+  #     ...
+  #   insightfinder:
+  #     project_name:
+  #     system_name:
+  #     ...
+  #   query_json: |-
+  #     {}

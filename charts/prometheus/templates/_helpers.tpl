@@ -50,3 +50,9 @@ app.kubernetes.io/name: {{ include "if-prometheus-agent.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
+{{/*
+ConfigMap the agent stores its send checkpoints in
+*/}}
+{{- define "if-prometheus-agent.checkpointConfigMap" -}}
+{{- .Values.checkpoint.configMapName | default (printf "%s-checkpoint" (include "if-prometheus-agent.fullname" .)) }}
+{{- end }}

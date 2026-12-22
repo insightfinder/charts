@@ -50,4 +50,9 @@ app.kubernetes.io/name: {{ include "if-elasticsearch-collector.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
-
+{{/*
+ConfigMap the agent stores its send checkpoints in
+*/}}
+{{- define "if-elasticsearch-collector.checkpointConfigMap" -}}
+{{- .Values.checkpoint.configMapName | default (printf "%s-checkpoint" (include "if-elasticsearch-collector.fullname" .)) }}
+{{- end }}
