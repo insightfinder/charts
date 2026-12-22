@@ -35,6 +35,9 @@ spec:
       # SIGTERM (exit 143) - it has saved its progress and the next pod
       # resumes. Also makes the Job wait for the old pod to fully stop before
       # starting its replacement, so two pods never share the checkpoint.
+      # Exit 2 means the only problem was files with bad content (missing
+      # HEADER, corrupt gzip, ...): a retry would fail the same way, so the
+      # Job fails at once instead of using up backoffLimit.
       podFailurePolicy:
         rules:
           - action: Ignore
@@ -45,6 +48,10 @@ spec:
             onExitCodes:
               operator: In
               values: [143]
+          - action: FailJob
+            onExitCodes:
+              operator: In
+              values: [2]
       {{- end }}
       template:
         metadata:
