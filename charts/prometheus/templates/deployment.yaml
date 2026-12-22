@@ -60,6 +60,16 @@ spec:
               value: "10"
             - name: RETRY_PERIOD
               value: "2"
+            - name: IF_HEALTH_CHECK
+              value: {{ .Values.healthCheck.enabled | quote }}
+            {{- if .Values.checkpoint.enabled }}
+            - name: CHECKPOINT_CONFIGMAP
+              value: {{ include "if-prometheus-agent.checkpointConfigMap" . | quote }}
+            - name: CHECKPOINT_MAX_BACKFILL
+              value: {{ .Values.checkpoint.maxBackfillSeconds | int | quote }}
+            - name: CHECKPOINT_MAX_WINDOWS
+              value: {{ .Values.checkpoint.maxWindowsPerRun | int | quote }}
+            {{- end }}
           volumeMounts:
             - name: config
               mountPath: /app/conf.d/
