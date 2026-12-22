@@ -399,6 +399,106 @@ ariActionAgent:
   # one deployment can serve several InsightFinder instances and a
   # compromised agent is not a standing key to any of them.
 
+ariCveAgent:
+  enabled: false
+  affinity: {}
+  nodeSelector: {}
+  tolerations: []
+  api:
+    image:
+      repository: docker.io/insightfinderinc/ari-agent-api
+      pullPolicy: Always
+      tag: "test"
+    replicaCount: 1
+    resources:
+      requests:
+        cpu: 250m
+        memory: 256Mi
+      limits:
+        cpu: 1000m
+        memory: 512Mi
+    service:
+      type: ClusterIP
+    ingress:
+      enabled: false
+      className: "traefik"
+      annotations: {}
+      hosts:
+        - "ari-cve-agent.insightfinder.com"
+      tls:
+        enabled: false
+        secretName: ""
+      sharedPath: "/ari-cve"
+  worker:
+    image:
+      repository: docker.io/insightfinderinc/ari-cve-agent-worker
+      pullPolicy: Always
+      tag: "test"
+    replicaCount: 1
+    resources:
+      requests:
+        cpu: 500m
+        memory: 1Gi
+      limits:
+        cpu: 2000m
+        memory: 6Gi
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+          - ALL
+        add:
+          - CHOWN
+          - DAC_OVERRIDE
+          - FOWNER
+          - KILL
+          - SETGID
+          - SETUID
+      seccompProfile:
+        type: RuntimeDefault
+  persistence:
+    taskStore:
+      enabled: true
+      existingClaim: ""
+      storageClassName: ""
+      accessMode: ReadWriteOnce
+      size: 1Gi
+    repoCache:
+      enabled: true
+      existingClaim: ""
+      storageClassName: ""
+      accessMode: ReadWriteOnce
+      size: 5Gi
+    buildCache:
+      enabled: true
+      existingClaim: ""
+      storageClassName: ""
+      accessMode: ReadWriteOnce
+      size: 5Gi
+  existingSecret: ""
+  temporalHost: "temporal-frontend:7233"
+  temporalNamespace: "cve-ari-agent"
+  temporalTaskQueue: "cve-ari-queue"
+  temporalTlsEnabled: false
+  temporalApiKey: ""
+  temporalPayloadEncryptionKey: ""
+  allowPlaintextTemporalPayloads: false
+  agentApiKeys: "change-me"
+  agentName: "ARI CVE Agent"
+  agentPublicUrl: "https://ari-cve-agent.insightfinder.com"
+  sandboxRoot: "/var/lib/ari-agent/sandbox"
+  repoCacheRoot: "/var/lib/ari-agent/repo-cache"
+  buildCacheRoot: "/var/lib/ari-agent/build-cache"
+  taskStoreRoot: "/var/lib/ari-agent/tasks"
+  maxConcurrentActivities: 1
+  cacheEvictLowWater: 0.15
+  cacheEvictHighWater: 0.30
+  opencodeBin: "opencode"
+  githubMcpServerUrl: "https://api.githubcopilot.com/mcp/"
+  logLevel: "info"
+  traceServerUrl: ""
+  environment: ""
+
 # ARI Kubernetes Agent -- the `k8s` agent kind: reads the cluster and, after a
 # person approves, applies changes through the Kubernetes API. Same
 # images repository as the oncall/jenkins kinds for the API; its own worker
