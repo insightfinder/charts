@@ -35,6 +35,7 @@ config:
     settleSeconds: 60
     rootWaitSeconds: 900
     maxHoldHours: 168
+    workflows: false
     startTime: ""
     stateFile: /data/state.db
 
