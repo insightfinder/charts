@@ -1,0 +1,6 @@
+apiVersion: v2
+name: copilot-studio-agent
+description: Discovers Microsoft Copilot Studio agents and sends their traces to the InsightFinder TraceServer
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

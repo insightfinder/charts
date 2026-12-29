@@ -1,0 +1,59 @@
+image:
+  repository: docker.io/insightfinderinc/copilot-studio-agent
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+existingSecret:
+  name: ""
+  clientSecretKey: clientSecret
+  licenseKeyKey: licenseKey
+
+config:
+  logLevel: info
+  dryRun: true
+  microsoft:
+    tenantId: ""
+    clientId: ""
+    environmentId: ""
+    dataverseUrl: ""
+    appInsightsAppId: ""
+  insightfinder:
+    url: ""
+    agentApiPath: /if/external-agent
+    username: ""
+    staticTargets: {}
+  traceServer:
+    endpoint: ""
+    insecure: false
+    timeoutSeconds: 30
+    retries: 3
+  collector:
+    pollIntervalSeconds: 60
+    overlapSeconds: 120
+    settleSeconds: 60
+    rootWaitSeconds: 900
+    maxHoldHours: 168
+    workflows: false
+    startTime: ""
+    stateFile: /data/state.db
+
+persistence:
+  size: 1Gi
+  accessMode: ReadWriteOnce
+  storageClassName: ""
+  existingClaim: ""
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
